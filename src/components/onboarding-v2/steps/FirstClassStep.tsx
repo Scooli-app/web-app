@@ -116,10 +116,9 @@ export function FirstClassStep({ flow }: FirstClassStepProps) {
   const [lessons, setLessons] = useState<LessonsByDay>(() => restoreLessons(saved?.lessons));
   const [taughtNotes, setTaughtNotes] = useState(saved?.taughtNotes ?? "");
   const [taught, setTaught] = useState<CurriculumTopic[]>([]);
-  const createdRef = useRef(false);
 
   useEffect(() => {
-    if (createdRef.current) return;
+    if (creatingRef.current) return;
     writeFirstClassForm(userId, {
       year: chosenYear,
       subject: chosenSubject,
@@ -217,7 +216,6 @@ export function FirstClassStep({ flow }: FirstClassStepProps) {
       });
       // The dashboard's plan-limits cache still says 0 classes.
       invalidatePlanLimits();
-      createdRef.current = true;
       clearFirstClassForm(userId);
       update({
         timetableId: created.id,
