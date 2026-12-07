@@ -52,3 +52,61 @@ export function clearStepTwoSelection(userId: string | null | undefined) {
     // Best effort.
   }
 }
+
+const FIRST_CLASS_PREFIX = "scooli:onb2:class:";
+
+/** The class form (step 3) as typed so far: a reload or the phone's Back must not empty it. */
+export interface FirstClassForm {
+  year: number | null;
+  subject: string | null;
+  classLabel: string;
+  lessons: Record<string, number>;
+  taughtNotes: string;
+  taughtKeys: string[];
+}
+
+export function readFirstClassForm(userId: string | null | undefined): FirstClassForm | null {
+  if (!userId) return null;
+  try {
+    const raw = window.localStorage.getItem(FIRST_CLASS_PREFIX + userId);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FirstClassForm>;
+    if (
+      typeof parsed.classLabel !== "string" ||
+      typeof parsed.taughtNotes !== "string" ||
+      typeof parsed.lessons !== "object" ||
+      parsed.lessons === null ||
+      !Array.isArray(parsed.taughtKeys)
+    ) {
+      return null;
+    }
+    return {
+      year: typeof parsed.year === "number" ? parsed.year : null,
+      subject: typeof parsed.subject === "string" ? parsed.subject : null,
+      classLabel: parsed.classLabel,
+      lessons: parsed.lessons,
+      taughtNotes: parsed.taughtNotes,
+      taughtKeys: parsed.taughtKeys,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeFirstClassForm(userId: string | null | undefined, form: FirstClassForm) {
+  if (!userId) return;
+  try {
+    window.localStorage.setItem(FIRST_CLASS_PREFIX + userId, JSON.stringify(form));
+  } catch {
+    // Best effort.
+  }
+}
+
+export function clearFirstClassForm(userId: string | null | undefined) {
+  if (!userId) return;
+  try {
+    window.localStorage.removeItem(FIRST_CLASS_PREFIX + userId);
+  } catch {
+    // Best effort.
+  }
+}

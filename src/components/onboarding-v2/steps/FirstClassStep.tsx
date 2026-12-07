@@ -4,6 +4,11 @@ import { useCountryCatalog } from "@/hooks/useCountryCatalog";
 import { ClassIllustration } from "@/components/onboarding-v2/illustrations/StepIllustrations";
 import { toLocalIso } from "@/components/onboarding-v2/freeWeek";
 import { queueDraft } from "@/components/onboarding-v2/onboardingDraft";
+import {
+  clearFirstClassForm,
+  readFirstClassForm,
+  writeFirstClassForm,
+} from "@/components/onboarding-v2/onboardingStorage";
 import { StepHeading } from "@/components/onboarding-v2/StepHeading";
 import { AlreadyTaughtField } from "@/components/onboarding-v2/steps/AlreadyTaughtField";
 import { isFirstCycleOnly } from "@/components/onboarding-v2/teachingRules";
@@ -11,6 +16,7 @@ import type { OnboardingFlowController } from "@/components/onboarding-v2/useOnb
 import { useStepFooter } from "@/components/onboarding-v2/useStepFooter";
 import {
   CLASS_DAYS,
+  MAX_LESSONS_PER_DAY,
   WeekdayPicker,
   type LessonsByDay,
 } from "@/components/onboarding-v2/steps/WeekdayPicker";
@@ -34,6 +40,7 @@ import { createTimetable, type CurriculumTopic } from "@/services/api/timetable.
 import type { PlanLimits } from "@/shared/types/plan-limits";
 import { useAppDispatch } from "@/store/hooks";
 import { openUpgradeModalForReason } from "@/store/ui/uiSlice";
+import { useAuth } from "@clerk/nextjs";
 import { useLocale, useTranslations } from "next-intl";
 import posthog from "posthog-js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -66,6 +73,15 @@ function buildSchedule(lessons: LessonsByDay): Partial<WeekSchedule> {
   return schedule;
 }
 
+function restoreLessons(saved: Record<string, number> | undefined): LessonsByDay {
+  const lessons = { ...NO_LESSONS };
+  for (const day of CLASS_DAYS) {
+    const count = saved?.[day];
+    if (typeof count === "number" && count >= 0 && count <= MAX_LESSONS_PER_DAY) lessons[day] = count;
+  }
+  return lessons;
+}
+
 const unitValue = (item: { qualificationCode: string | null; code: string }) =>
   `${item.qualificationCode}::${item.code}`;
 
@@ -83,6 +99,7 @@ export function FirstClassStep({ flow }: FirstClassStepProps) {
   const locale = useLocale();
   const catalog = useCountryCatalog();
   const dispatch = useAppDispatch();
+  const { userId } = useAuth();
   const { answers, update, next, goTo, trackCompleted, generation } = flow;
 
   const [limits, setLimits] = useState<PlanLimits | null>(null);
@@ -91,12 +108,27 @@ export function FirstClassStep({ flow }: FirstClassStepProps) {
   const [error, setError] = useState(false);
   const creatingRef = useRef(false);
 
-  const [chosenYear, setChosenYear] = useState<number | null>(null);
-  const [chosenSubject, setChosenSubject] = useState<string | null>(null);
-  const [classLabel, setClassLabel] = useState("");
-  const [lessons, setLessons] = useState<LessonsByDay>(NO_LESSONS);
-  const [taughtNotes, setTaughtNotes] = useState("");
+  // Restored after a reload (the phone's Back reloads through the sign-up pages) or a return from step 4.
+  const [saved] = useState(() => readFirstClassForm(userId));
+  const [chosenYear, setChosenYear] = useState<number | null>(saved?.year ?? null);
+  const [chosenSubject, setChosenSubject] = useState<string | null>(saved?.subject ?? null);
+  const [classLabel, setClassLabel] = useState(saved?.classLabel ?? "");
+  const [lessons, setLessons] = useState<LessonsByDay>(() => restoreLessons(saved?.lessons));
+  const [taughtNotes, setTaughtNotes] = useState(saved?.taughtNotes ?? "");
   const [taught, setTaught] = useState<CurriculumTopic[]>([]);
+  const createdRef = useRef(false);
+
+  useEffect(() => {
+    if (createdRef.current) return;
+    writeFirstClassForm(userId, {
+      year: chosenYear,
+      subject: chosenSubject,
+      classLabel,
+      lessons,
+      taughtNotes,
+      taughtKeys: taught.map((topic) => topic.key),
+    });
+  }, [userId, chosenYear, chosenSubject, classLabel, lessons, taughtNotes, taught]);
 
   useEffect(() => {
     let cancelled = false;
@@ -185,6 +217,8 @@ export function FirstClassStep({ flow }: FirstClassStepProps) {
       });
       // The dashboard's plan-limits cache still says 0 classes.
       invalidatePlanLimits();
+      createdRef.current = true;
+      clearFirstClassForm(userId);
       update({
         timetableId: created.id,
         skippedClass: false,
@@ -305,6 +339,7 @@ export function FirstClassStep({ flow }: FirstClassStepProps) {
             onNotesChange={setTaughtNotes}
             taught={taught}
             onTaughtChange={setTaught}
+            restoredTaughtKeys={saved?.taughtKeys}
           />
         )}
 
