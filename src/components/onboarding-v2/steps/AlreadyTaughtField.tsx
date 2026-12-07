@@ -8,7 +8,7 @@ import { selectIsAlreadyCoveredEnabled } from "@/store/features/selectors";
 import { cn } from "@/shared/utils/utils";
 import { Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 
 /** Mirrors AlreadyCoveredNotes.MAX_LENGTH on the backend, which truncates anything longer. */
@@ -24,6 +24,8 @@ interface AlreadyTaughtFieldProps {
   onNotesChange: (notes: string) => void;
   taught: CurriculumTopic[];
   onTaughtChange: (topics: CurriculumTopic[]) => void;
+  /** Topic keys ticked before a reload: they replace the date suggestion once their topics load. */
+  restoredTaughtKeys?: string[];
 }
 
 /**
@@ -39,6 +41,7 @@ export function AlreadyTaughtField({
   onNotesChange,
   taught,
   onTaughtChange,
+  restoredTaughtKeys,
 }: AlreadyTaughtFieldProps) {
   const t = useTranslations("onboardingV2.class.taught");
   const locale = useLocale();
@@ -47,6 +50,7 @@ export function AlreadyTaughtField({
   const textareaId = useId();
   const [topics, setTopics] = useState<CurriculumTopic[]>([]);
   const [touched, setTouched] = useState(false);
+  const restoredRef = useRef(restoredTaughtKeys ?? null);
 
   // A new subject or year brings its own topics, pre-ticked again from the date.
   useEffect(() => {
@@ -60,8 +64,18 @@ export function AlreadyTaughtField({
       .then((loaded) => {
         if (cancelled) return;
         setTopics(loaded);
+        const suggested = loaded.slice(0, suggestedTaughtCount(loaded.length, new Date(), country));
+        const restoredKeys = restoredRef.current;
+        // The restored keys can only belong to these topics if one of them is in the list.
+        if (restoredKeys && loaded.some((topic) => restoredKeys.includes(topic.key))) {
+          restoredRef.current = null;
+          const restored = loaded.filter((topic) => restoredKeys.includes(topic.key));
+          setTouched(restored.map((topic) => topic.key).join() !== suggested.map((topic) => topic.key).join());
+          onTaughtChange(restored);
+          return;
+        }
         setTouched(false);
-        onTaughtChange(loaded.slice(0, suggestedTaughtCount(loaded.length, new Date(), country)));
+        onTaughtChange(suggested);
       })
       .catch(() => {
         // The text box still works without the chips.

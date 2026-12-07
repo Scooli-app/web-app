@@ -18,6 +18,7 @@ import {
   useOnboardingV2,
   type OnboardingMode,
 } from "@/components/onboarding-v2/useOnboardingV2";
+import { useStepHistory } from "@/components/onboarding-v2/useStepHistory";
 import {
   FooterContext,
   type FooterDisplay,
@@ -71,7 +72,8 @@ export function OnboardingV2Flow({
   const t = useTranslations("onboardingV2");
   const { step: stepVariants } = useMotionSafe();
   const flow = useOnboardingV2({ mode, profileDone, hasClass, lastStep, draft, invitedTeacher });
-  const { step, direction, steps, stepIndex, canGoBack, back } = flow;
+  const { step, direction, steps, stepIndex, canGoBack } = flow;
+  const back = useStepHistory({ step, direction, canGoBack, suspended, back: flow.back });
 
   const [footer, setFooter] = useState<FooterDisplay | null>(null);
   const [celebrating, setCelebrating] = useState(false);
