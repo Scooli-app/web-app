@@ -1,0 +1,12 @@
+.git
+.github
+.next
+node_modules
+.env*
+e2e
+docs
+playwright-report
+test-results
+graphify-out
+.claude
+.agent
