@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ access: null as unknown, hasPro: false }));
 vi.mock("next-intl", () => ({
+  useLocale: () => "pt-PT",
   useTranslations: (ns: string) => (key: string, values?: Record<string, unknown>) =>
     `${ns}.${key}${values ? ` ${JSON.stringify(values)}` : ""}`,
 }));
@@ -38,6 +39,7 @@ function access(over: Partial<AccountAccessState>): AccountAccessState {
     hasCredits: false,
     aiImagesExhausted: false,
     aiImagesResetAt: null,
+    trialOffer: null,
     loading: false,
     guard: () => true,
     ...over,
@@ -109,6 +111,17 @@ describe("AccountStatusBanner (ENG-320/321)", () => {
     expect(view.querySelector('[data-testid="activate"]')).toBeNull();
     // Printing shows only the upgrade message while locked.
     expect(document.body.dataset.printLocked).toBe("billing.lock.printMessage");
+  });
+
+  it("shows the post-trial discount in the read-only notice, for the plans that have it", () => {
+    const locked = { status: "LOCKED", isLocked: true, lockReason: "trial_expired" } as const;
+    const offer = { monthlyPercent: 50, annualPercent: 20, expiresAt: "2027-01-03T10:00:00Z" };
+    expect(render(access({ ...locked, trialOffer: offer })).textContent).toContain("billing.trialOffer.both");
+    act(() => root?.unmount());
+    const monthly = render(access({ ...locked, trialOffer: { ...offer, annualPercent: null } }));
+    expect(monthly.textContent).toContain("billing.trialOffer.monthly");
+    act(() => root?.unmount());
+    expect(render(access(locked)).textContent).not.toContain("billing.trialOffer");
   });
 
   it("offers the activation next to the upgrade when the trial was never activated", () => {

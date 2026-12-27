@@ -1,6 +1,7 @@
 "use client";
 
 import { TrialActivateButton } from "@/components/billing/TrialActivateButton";
+import { TrialOfferText } from "@/components/billing/TrialOfferText";
 import {
   Dialog,
   DialogContent,
@@ -32,7 +33,7 @@ export function UpgradePlanModal({
   const t = useTranslations("billing.upgradePlanModal");
   const router = useRouter();
   // Eligible accounts are offered the free Pro month next to the paid plans (ENG-320).
-  const { canStartTrial, status } = useAccountAccess();
+  const { canStartTrial, status, trialOffer } = useAccountAccess();
   // A plain 402 (generation quota) means something different per account: a trial used up what the trial includes,
   // and a paying Pro account hit the fair-use cap, where "upgrade to Pro" would make no sense.
   const quotaVariant = reason ? null : status === "PRO" ? "fairUse" : status === "TRIAL" ? "trialLimit" : null;
@@ -153,6 +154,11 @@ export function UpgradePlanModal({
 
         {/* CTA */}
         <div className="px-6 pb-6 pt-2 pr-14">
+          {trialOffer && (
+            <p className="mb-3 text-center text-sm font-medium text-foreground">
+              <TrialOfferText offer={trialOffer} />
+            </p>
+          )}
           {canStartTrial && (
             <TrialActivateButton
               source="paywall"

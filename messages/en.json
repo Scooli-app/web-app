@@ -2619,6 +2619,11 @@
         "generic": "We couldn't activate your Pro month. Please try again."
       }
     },
+    "trialOffer": {
+      "both": "{monthly}% off your first month on the monthly plan or {annual}% off your first year on the annual plan, until {date}.",
+      "monthly": "{monthly}% off your first month on the monthly plan, until {date}.",
+      "annual": "{annual}% off your first year on the annual plan, until {date}."
+    },
     "banner": {
       "regionLabel": "Account status",
       "trialDiscreet": "{days, plural, one {# day left in your Pro month} other {# days left in your Pro month}}",
@@ -3244,6 +3249,15 @@
     "header": {
       "title": "Choose your plan",
       "description": "Unlock the full potential of Scooli and create educational content without limits."
+    },
+    "trialOffer": {
+      "title": "You have a discount on Pro",
+      "automatic": "It's applied automatically at checkout.",
+      "firstMonth": "for the first month",
+      "firstYear": "for the first year",
+      "insteadOf": "instead of",
+      "then": "Then {price}/{interval}",
+      "payToday": "You pay {price} today"
     },
     "planBadge": {
       "popular": "Most Popular",

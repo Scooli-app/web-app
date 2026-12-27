@@ -2619,6 +2619,11 @@
         "generic": "Não foi possível ativar o teu mês Pro. Tenta novamente."
       }
     },
+    "trialOffer": {
+      "both": "{monthly}% de desconto no primeiro mês do plano mensal ou {annual}% no primeiro ano do plano anual, até {date}.",
+      "monthly": "{monthly}% de desconto no primeiro mês do plano mensal, até {date}.",
+      "annual": "{annual}% de desconto no primeiro ano do plano anual, até {date}."
+    },
     "banner": {
       "regionLabel": "Estado da conta",
       "trialDiscreet": "{days, plural, one {Falta # dia do teu mês Pro} other {Faltam # dias do teu mês Pro}}",
@@ -3244,6 +3249,15 @@
     "header": {
       "title": "Escolhe o teu plano",
       "description": "Desbloqueia tudo o que a Scooli faz e cria conteúdo educativo sem limites."
+    },
+    "trialOffer": {
+      "title": "Tens um desconto no Pro",
+      "automatic": "É aplicado automaticamente no pagamento.",
+      "firstMonth": "no primeiro mês",
+      "firstYear": "no primeiro ano",
+      "insteadOf": "em vez de",
+      "then": "Depois, {price}/{interval}",
+      "payToday": "Hoje pagas {price}"
     },
     "planBadge": {
       "popular": "Mais popular",

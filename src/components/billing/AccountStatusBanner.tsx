@@ -2,6 +2,7 @@
 
 import { AccountPrintLock } from "@/components/billing/AccountPrintLock";
 import { TrialActivateButton } from "@/components/billing/TrialActivateButton";
+import { TrialOfferText } from "@/components/billing/TrialOfferText";
 import { Button } from "@/components/ui/button";
 import { useAccountAccess } from "@/hooks/useAccountAccess";
 import { invalidatePlanLimits } from "@/hooks/usePlanLimits";
@@ -57,7 +58,7 @@ export function TrialDaysChip() {
 export function AccountStatusBanner({ className }: { className?: string }) {
   const t = useTranslations("billing.banner");
   const access = useAccountAccess();
-  const { status, isLocked, lockReason, canStartTrial, trialDaysLeft } = access;
+  const { status, isLocked, lockReason, canStartTrial, trialDaysLeft, trialOffer } = access;
   const hasEffectivePro = useAppSelector(selectHasEffectivePro);
 
   // The entitlement became Pro (checkout finished, a school seat) while the limits still say
@@ -68,7 +69,7 @@ export function AccountStatusBanner({ className }: { className?: string }) {
 
   const upgradeLink = (label: string, source: string, cls = UPGRADE_CLASS) => (
     <Button asChild size="sm" className={cls}>
-      <Link href={Routes.CHECKOUT} onClick={() => posthog.capture("trial_banner_upgrade_clicked", { source })}>
+      <Link href={Routes.CHECKOUT} onClick={() => posthog.capture("trial_banner_upgrade_clicked", { source, trial_offer: trialOffer !== null })}>
         {label}
       </Link>
     </Button>
@@ -90,6 +91,11 @@ export function AccountStatusBanner({ className }: { className?: string }) {
             <p className="sr-only text-sm text-amber-900/80 sm:not-sr-only dark:text-amber-200/80">
               {t(`lockedReason.${lockReason ?? "unknown"}`)}
             </p>
+            {trialOffer && (
+              <p className="mt-0.5 text-sm font-medium">
+                <TrialOfferText offer={trialOffer} />
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">

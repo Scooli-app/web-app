@@ -1,5 +1,7 @@
 "use client";
 
+import { TrialOfferText } from "@/components/billing/TrialOfferText";
+import { useAccountAccess } from "@/hooks/useAccountAccess";
 import {
   createCheckoutSession,
   getSubscriptionPlans,
@@ -13,6 +15,7 @@ import {
   isPromoActive,
   isPromoPlanCode,
 } from "@/shared/utils/promo";
+import { discountedCents, trialOfferPercent } from "@/shared/utils/trialOffer";
 import { useAuth } from "@clerk/nextjs";
 import {
   AlertCircle,
@@ -23,6 +26,7 @@ import {
   RefreshCw,
   Shield,
   Sparkles,
+  Tag,
   WifiOff,
   XCircle,
   Zap,
@@ -311,6 +315,7 @@ function CheckoutContent() {
   const { isSignedIn, isLoaded } = useAuth();
   const t = useTranslations("checkout");
   const locale = useLocale();
+  const { trialOffer } = useAccountAccess();
 
   const planParam = searchParams.get("plan");
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
@@ -322,6 +327,12 @@ function CheckoutContent() {
   const [error, setError] = useState<CheckoutError | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const autoCheckoutTriggered = useRef(false);
+
+  // initiateCheckout is created once; it reads the offer of the moment it runs.
+  const trialOfferPercentRef = useRef((_planCode: string): number | null => null);
+  useEffect(() => {
+    trialOfferPercentRef.current = (planCode) => trialOfferPercent(trialOffer, planCode);
+  }, [trialOffer]);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -338,6 +349,7 @@ function CheckoutContent() {
       price_cents:
         plans.find((p) => p.planCode === planCode)?.priceCents ?? null,
       is_promo: isPromoPlanCode(planCode),
+      trial_offer_percent: trialOfferPercentRef.current(planCode),
     });
     // Persist plan details so payment_success can include them after the
     // Stripe redirect lands on the dashboard with no plan info in the URL.
@@ -524,6 +536,9 @@ function CheckoutContent() {
 
   const selectedPlan = plans.find((p) => p.planCode === selectedPlanCode);
   const monthlyPlan = plans.find((p) => p.interval === "month");
+  const selectedPercent = selectedPlan ? trialOfferPercent(trialOffer, selectedPlan.planCode) : null;
+  // The regular promo replaces the plans; the trial discount does not apply to those.
+  const offerApplies = plans.some((p) => trialOfferPercent(trialOffer, p.planCode) !== null);
 
   return (
     <div className="min-h-dvh">
@@ -567,6 +582,18 @@ function CheckoutContent() {
               <InlineError error={error} onDismiss={clearError} t={t} />
             )}
 
+            {trialOffer && offerApplies && (
+              <div className="mb-8 flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+                <Tag className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">{t("trialOffer.title")}</p>
+                  <p className="text-sm text-muted-foreground">
+                    <TrialOfferText offer={trialOffer} /> {t("trialOffer.automatic")}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="grid md:grid-cols-2 gap-6 mb-10">
               {plans.map((plan) => {
                 const badge = getPlanBadge(plan, t);
@@ -580,6 +607,12 @@ function CheckoutContent() {
                     ? calculateSavingsPercent(monthlyPlan, plan)
                     : null;
                 const isSelected = selectedPlanCode === plan.planCode;
+                const offerPercent = trialOfferPercent(trialOffer, plan.planCode);
+                const regularPrice = formatPrice(locale, plan.priceCents, plan.currency);
+                const firstPrice =
+                  offerPercent !== null
+                    ? formatPrice(locale, discountedCents(plan.priceCents, offerPercent), plan.currency)
+                    : null;
 
                 return (
                   <div
@@ -634,25 +667,48 @@ function CheckoutContent() {
                     </div>
 
                     <div className="mb-6">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-bold text-foreground sm:text-4xl">
-                          {plan.interval === "year" && monthlyEquivalent
-                            ? monthlyEquivalent
-                            : formatPrice(locale, plan.priceCents, plan.currency)}
-                        </span>
-                        <span className="text-muted-foreground">{t("perMonth")}</span>
-                      </div>
-                      {plan.interval === "year" && (
-                        <p className="text-sm text-muted-foreground mt-1">
-                          {savingsPercent
-                            ? t("paidAnnuallyWithSavings", {
-                                price: formatPrice(locale, plan.priceCents, plan.currency),
-                                percent: savingsPercent,
-                              })
-                            : t("paidAnnually", {
-                                price: formatPrice(locale, plan.priceCents, plan.currency),
-                              })}
-                        </p>
+                      {firstPrice !== null ? (
+                        <>
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <span className="text-3xl font-bold text-foreground sm:text-4xl">{firstPrice}</span>
+                            <span className="text-muted-foreground">
+                              {plan.interval === "year" ? t("trialOffer.firstYear") : t("trialOffer.firstMonth")}
+                            </span>
+                            <span className="text-muted-foreground">
+                              <span className="sr-only">{t("trialOffer.insteadOf")} </span>
+                              <s>{regularPrice}</s>
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {t("trialOffer.then", {
+                              price: regularPrice,
+                              interval: plan.interval === "month" ? t("intervalMonth") : t("intervalYear"),
+                            })}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-3xl font-bold text-foreground sm:text-4xl">
+                              {plan.interval === "year" && monthlyEquivalent
+                                ? monthlyEquivalent
+                                : formatPrice(locale, plan.priceCents, plan.currency)}
+                            </span>
+                            <span className="text-muted-foreground">{t("perMonth")}</span>
+                          </div>
+                          {plan.interval === "year" && (
+                            <p className="text-sm text-muted-foreground mt-1">
+                              {savingsPercent
+                                ? t("paidAnnuallyWithSavings", {
+                                    price: formatPrice(locale, plan.priceCents, plan.currency),
+                                    percent: savingsPercent,
+                                  })
+                                : t("paidAnnually", {
+                                    price: formatPrice(locale, plan.priceCents, plan.currency),
+                                  })}
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -706,6 +762,17 @@ function CheckoutContent() {
                               : t("intervalYear"),
                         })}
                       </p>
+                      {selectedPercent !== null && (
+                        <p className="mt-1 text-sm font-medium text-primary">
+                          {t("trialOffer.payToday", {
+                            price: formatPrice(
+                              locale,
+                              discountedCents(selectedPlan.priceCents, selectedPercent),
+                              selectedPlan.currency,
+                            ),
+                          })}
+                        </p>
+                      )}
                     </>
                   )}
                 </div>

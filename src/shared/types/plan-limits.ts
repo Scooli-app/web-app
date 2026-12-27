@@ -34,6 +34,17 @@ export function isUpgradeReason(code: string): code is FreePlanLimitCode {
   return code === "free_class_limit" || code === "free_period_limit";
 }
 
+/**
+ * The post-trial discount checkout applies right now: first month of the monthly plan, first year of
+ * the annual one. A null percent means that plan gets none.
+ */
+export interface TrialOffer {
+  monthlyPercent: number | null;
+  annualPercent: number | null;
+  /** ISO instant from which checkout no longer applies it. */
+  expiresAt: string;
+}
+
 export interface PlanLimits {
   isPro: boolean;
   maxActiveClasses: number | null;
@@ -54,6 +65,8 @@ export interface PlanLimits {
   aiImagesExhausted?: boolean;
   /** ISO instant the AI image cap renews (1st of next month, or the trial's end); null without images. */
   aiImagesResetAt?: string | null;
+  /** The post-trial discount; null when there is none. Optional: older backends omit it. */
+  trialOffer?: TrialOffer | null;
 }
 
 const ACCOUNT_STATUSES: readonly AccountStatus[] = ["PRO", "TRIAL", "LOCKED", "LEGACY_FREE"];
@@ -61,6 +74,18 @@ const LOCK_REASONS: readonly LockReason[] = ["trial_expired", "trial_not_activat
 
 export function isLockReason(value: unknown): value is LockReason {
   return LOCK_REASONS.includes(value as LockReason);
+}
+
+function parsePercent(value: unknown): number | null {
+  return typeof value === "number" && value > 0 && value < 100 ? value : null;
+}
+
+function parseTrialOffer(raw: TrialOffer | null | undefined): TrialOffer | null {
+  if (!raw || Number.isNaN(Date.parse(raw.expiresAt))) return null;
+  const monthlyPercent = parsePercent(raw.monthlyPercent);
+  const annualPercent = parsePercent(raw.annualPercent);
+  if (monthlyPercent === null && annualPercent === null) return null;
+  return { monthlyPercent, annualPercent, expiresAt: raw.expiresAt };
 }
 
 /**
@@ -84,6 +109,7 @@ export function parsePlanLimits(raw: PlanLimits): PlanLimits {
       known && typeof raw.trialPromoCode === "string" && raw.trialPromoCode.trim() ? raw.trialPromoCode : null,
     aiImagesExhausted: raw.aiImagesExhausted === true,
     aiImagesResetAt: typeof raw.aiImagesResetAt === "string" ? raw.aiImagesResetAt : null,
+    trialOffer: parseTrialOffer(raw.trialOffer),
   };
 }
 
@@ -103,6 +129,8 @@ export interface AccountAccess {
   /** The AI image cap ran out (see `PlanLimits.aiImagesExhausted`). */
   aiImagesExhausted: boolean;
   aiImagesResetAt: string | null;
+  /** The post-trial discount, only while it is still valid. */
+  trialOffer: TrialOffer | null;
 }
 
 /** Trial days left at or under which the trial banner becomes prominent. */
@@ -115,6 +143,7 @@ export const TRIAL_ENDING_SOON_DAYS = 5;
 export function resolveAccountAccess(limits: PlanLimits | null): AccountAccess {
   const parsed = limits ? parsePlanLimits(limits) : null;
   const status = parsed?.status ?? "LEGACY_FREE";
+  const offer = parsed?.trialOffer ?? null;
   return {
     status,
     isLocked: status === "LOCKED",
@@ -128,6 +157,8 @@ export function resolveAccountAccess(limits: PlanLimits | null): AccountAccess {
     hasCredits: parsed?.status === "LEGACY_FREE",
     aiImagesExhausted: parsed?.aiImagesExhausted ?? false,
     aiImagesResetAt: parsed?.aiImagesResetAt ?? null,
+    // The limits are cached for the whole visit, so the offer can run out meanwhile.
+    trialOffer: offer && Date.parse(offer.expiresAt) > Date.now() ? offer : null,
   };
 }
 

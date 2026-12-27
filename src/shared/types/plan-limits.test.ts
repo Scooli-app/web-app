@@ -29,6 +29,7 @@ describe("parsePlanLimits (ENG-320)", () => {
       trialPromoCode: null,
       aiImagesExhausted: false,
       aiImagesResetAt: null,
+      trialOffer: null,
     });
     expect(parsePlanLimits({ ...OLD_FREE, isPro: true, maxActiveClasses: null }).status).toBe("PRO");
   });
@@ -126,5 +127,26 @@ describe("lock helpers", () => {
     expect(isAccountLockedPayload({ error: "free_class_limit" })).toBe(false);
     expect(isAccountLockedPayload(null)).toBe(false);
     expect(isAccountLockedPayload("account_locked")).toBe(false);
+  });
+});
+
+describe("trialOffer (post-trial discount)", () => {
+  const locked: PlanLimits = { ...OLD_FREE, status: "LOCKED", lockReason: "trial_expired" };
+  const offer = { monthlyPercent: 50, annualPercent: 20, expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+
+  it("keeps a valid offer, also when only one plan has it", () => {
+    expect(resolveAccountAccess({ ...locked, trialOffer: offer }).trialOffer).toEqual(offer);
+    const monthlyOnly = { ...offer, annualPercent: null };
+    expect(resolveAccountAccess({ ...locked, trialOffer: monthlyOnly }).trialOffer).toEqual(monthlyOnly);
+  });
+
+  it("drops an expired, empty or malformed offer", () => {
+    const none = (trialOffer: PlanLimits["trialOffer"]) =>
+      expect(resolveAccountAccess({ ...locked, trialOffer }).trialOffer).toBeNull();
+    none(null);
+    none(undefined);
+    none({ ...offer, expiresAt: new Date(Date.now() - 1000).toISOString() });
+    none({ ...offer, expiresAt: "soon" });
+    none({ ...offer, monthlyPercent: null, annualPercent: null });
   });
 });
