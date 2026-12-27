@@ -1,0 +1,91 @@
+# Builds the web app image and deploys it to the OVHcloud staging server, next to the API.
+# The server and its compose file live in chalkboard (infra/ovh/staging).
+#
+# Runs on pushes to develop once the variable OVH_STAGING_HOST is set, or by hand.
+#   secrets:   OVH_STAGING_SSH_KEY, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY (Clerk dev instance)
+#   variables: OVH_STAGING_HOST, OVH_STAGING_KNOWN_HOSTS, OVH_STAGING_URL (API), OVH_STAGING_WEB_URL
+name: Deploy OVH Staging
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ovh-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: vars.OVH_STAGING_HOST != ''
+    permissions:
+      contents: read
+      packages: write
+    env:
+      HOST: ${{ vars.OVH_STAGING_HOST }}
+      WEB_URL: ${{ vars.OVH_STAGING_WEB_URL }}
+      IMAGE: ghcr.io/scooli-app/web-app:staging-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.prod
+          push: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            NEXT_PUBLIC_BASE_API_URL=${{ vars.OVH_STAGING_URL }}
+            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.OVH_STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.OVH_STAGING_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Pull image and restart
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+        run: |
+          # Secrets go through stdin, never on a command line.
+          printf 'CLERK_SECRET_KEY=%s\n' "$CLERK_SECRET_KEY" \
+            | ssh "ubuntu@${HOST}" "umask 077 && cat > /opt/scooli/web.env"
+          printf '%s' "$GH_TOKEN" | ssh "ubuntu@${HOST}" "docker login ghcr.io -u '${ACTOR}' --password-stdin"
+          # COMPOSE_PROFILES turns the web service on for the API's deploys too, once its image is here.
+          ssh "ubuntu@${HOST}" "cd /opt/scooli && docker pull '${IMAGE}' \
+            && sed -i '/^WEB_IMAGE=/d;/^COMPOSE_PROFILES=/d' .env \
+            && printf 'WEB_IMAGE=%s\nCOMPOSE_PROFILES=web\n' '${IMAGE}' >> .env \
+            && docker compose up -d --no-deps web \
+            && docker logout ghcr.io && docker image prune -f"
+
+      - name: Wait for the sign-in page
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS -o /dev/null "${WEB_URL%/}/sign-in"; then
+              echo "### Web staging is live: ${WEB_URL}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The web app did not answer within 200 seconds"
+          ssh "ubuntu@${HOST}" "cd /opt/scooli && docker compose logs --tail 100 web" || true
+          exit 1

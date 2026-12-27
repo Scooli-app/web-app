@@ -106,8 +106,13 @@ export default async function RootLayout({
             </ThemeProvider>
           </StoreProvider>
         </NextIntlClientProvider>
-        <SpeedInsights />
-        <Analytics />
+        {/* Both load scripts that only exist on Vercel. */}
+        {process.env.VERCEL && (
+          <>
+            <SpeedInsights />
+            <Analytics />
+          </>
+        )}
       </body>
     </html>
   );
